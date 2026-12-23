@@ -365,6 +365,13 @@ function hostHandleCommand(c) {
     case 'remove':
       removeAt(Number(c.i));
       break;
+    case 'nudge':
+      S.nudge = true;
+      toast('A guest asked you to start the music');
+      try { if (navigator.vibrate) navigator.vibrate([120, 80, 120]); } catch (e) {}
+      updateStatus();
+      setTimeout(() => { S.nudge = false; updateStatus(); }, 12000);
+      break;
     case 'hello':
       if (c.from) S.guests.set(c.from, { name: c.name || 'Guest', role: 'guest', at: Date.now() });
       updateStatus(); publishState();
@@ -464,6 +471,7 @@ function enterRoom() {
   clearInterval(enterRoom._hb); clearInterval(enterRoom._pr); clearInterval(enterRoom._pg);
   if (S.role === 'host') {
     enterRoom._hb = setInterval(hostHeartbeat, 1000);
+    setTimeout(updateControls, 600);
   } else {
     enterRoom._hb = setInterval(() => {
       announce();
@@ -494,7 +502,7 @@ function renderRoom() {
     <button class="pill" data-act="share">${ICON.copy}<span>${host ? 'Invite' : 'Link'}</span></button>
   </div>
   <div class="banner" id="statusBar">Connecting…</div>
-  <div class="banner" id="tapHint" style="display:none">Sound is paused by the browser. Tap the video once on the host device, then guests can control it.</div>
+  <button class="btn primary startbig" id="startBig" data-act="startbig" style="display:none">Start the music on this device</button>
   <div class="np">
     <div class="stage" id="stage">
       ${host ? '<div id="ytplayer"></div>' : '<img class="art" id="art" alt="">'}
@@ -568,8 +576,8 @@ function updateProgress() {
   const td = document.getElementById('tDur'); if (td && d > 0) td.textContent = fmt(d);
 }
 function updateControls() {
-  const hint = document.getElementById('tapHint');
-  if (hint) hint.style.display = (S.role === 'host' && S.playerBlocked) ? '' : 'none';
+  const sb = document.getElementById('startBig');
+  if (sb) sb.style.display = (S.role === 'host' && queueNow().length > 0 && !playingNow()) ? '' : 'none';
   const pp = document.getElementById('pp');
   if (pp) pp.innerHTML = playingNow() ? ICON.pause : ICON.play;
   const q = queueNow();
@@ -591,6 +599,13 @@ function updateStatus() {
   if (!S.connected) { bar.innerHTML = '<b>Reconnecting…</b>'; return; }
   if (S.role === 'host') {
     const n = Array.from(S.guests.values()).filter(g => Date.now() - g.at < 60000).length;
+    const idle = queueNow().length > 0 && !playingNow();
+    bar.className = 'banner' + (idle || S.nudge ? ' alert' : '');
+    if (idle) {
+      bar.innerHTML = '<b>Sound is off.</b> Tap “Start the music on this device” — the browser needs that tap once.' +
+        (S.nudge ? ' A guest asked for sound.' : '');
+      return;
+    }
     bar.innerHTML = '<b>You are the speaker.</b> ' + (n ? n + (n === 1 ? ' device' : ' devices') + ' in the room' : 'Nobody has joined yet, send the code');
     return;
   }
@@ -598,8 +613,13 @@ function updateStatus() {
   const stale = Date.now() - S.lastStateAt > 40000;
   if (stale) { bar.innerHTML = '<b>Host is offline.</b> Controls resume when they come back'; return; }
   const n = (st.guests || []).length + 1;
-  const hint = (st.blocked && !st.playing) ? ' Tap play on the host device to start the sound.' : '';
-  bar.innerHTML = '<b>' + esc(st.hostName || 'Host') + "'s speaker.</b> " + n + (n === 1 ? ' device' : ' devices') + ' connected.' + hint;
+  if (!st.playing) {
+    bar.className = 'banner alert';
+    bar.innerHTML = '<b>Sound is off on the host device.</b> <button class="mini" data-act="nudge">Nudge host</button>';
+    return;
+  }
+  bar.className = 'banner';
+  bar.innerHTML = '<b>' + esc(st.hostName || 'Host') + "'s speaker.</b> " + n + (n === 1 ? ' device' : ' devices') + ' connected';
 }
 function updateQueue() {
   const panel = document.getElementById('panel');
@@ -740,13 +760,25 @@ app.addEventListener('click', ev => {
   else if (act === 'tab') { switchTab(btn.getAttribute('data-tab')); }
   else if (act === 'search') { doSearch(); }
   else if (act === 'addlink') { addLink(); }
-  else if (act === 'toggle') { S.role === 'host' ? (S.playing ? hostPause() : hostPlay()) : send('toggle'); }
+  else if (act === 'startbig') {
+    if (S.role === 'host') { if (current()) hostPlay(); else switchTab('search'); }
+    else { send('play'); toast('Asked the host to play'); }
+  }
+  else if (act === 'nudge') { send('nudge'); toast('Nudged the host'); }
+  else if (act === 'toggle') {
+    if (S.role === 'host') { S.playing ? hostPause() : hostPlay(); }
+    else { send('toggle'); if (!playingNow()) toast('Asked the host to play'); }
+  }
   else if (act === 'next') { S.role === 'host' ? hostNext() : send('next'); }
   else if (act === 'prev') { S.role === 'host' ? hostPrev() : send('prev'); }
   else if (act === 'jump') { S.role === 'host' ? hostSetIndex(i, true) : send('jump', { i: i }); }
   else if (act === 'remove') { S.role === 'host' ? removeAt(i) : send('remove', { i: i }); }
   else if (act === 'playnow') { const t = S.results && S.results[i]; if (t) addFromUI(t, true); }
   else if (act === 'enqueue') { const t = S.results && S.results[i]; if (t) addFromUI(t, false); }
+});
+app.addEventListener('click', ev => {
+  const stage = ev.target.closest('#stage');
+  if (stage && S.role === 'host' && current() && !playingNow()) hostPlay();
 });
 app.addEventListener('input', ev => {
   const el = ev.target;

@@ -214,14 +214,20 @@ function hostPlay() {
   S.pausedPos = null;
   S.yt.playVideo();
   S.playing = true;
-  setTimeout(() => {
-    if (S.yt && S.yt.getPlayerState && S.yt.getPlayerState() !== 1) {
-      S.playerBlocked = true; S.playing = false; updateControls();
-      toast('Tap play on the host device to start the sound');
-    }
-    publishState();
-  }, 1200);
+  verifyPlayback();
   updateControls(); publishState();
+}
+function verifyPlayback() {
+  setTimeout(() => {
+    if (!S.yt || !S.ytReady || !S.yt.getPlayerState) return;
+    const st = S.yt.getPlayerState();
+    if (st === 1 || st === 3) { S.playing = true; S.playerBlocked = false; }
+    else if (st === 5 || st === -1 || st === 2) {
+      S.playing = false;
+      if (st !== 2) { S.playerBlocked = true; toast('Tap play on the host device to start the sound'); }
+    }
+    updateControls(); publishState();
+  }, 1800);
 }
 function hostPause() {
   S.pausedPos = hostPos();
@@ -233,7 +239,7 @@ function hostSetIndex(i, autoplay) {
   S.qi = i;
   const t = S.queue[S.qi];
   if (S.yt && S.ytReady) {
-    if (autoplay !== false) { S.yt.loadVideoById(t.id); S.playing = true; }
+    if (autoplay !== false) { S.yt.loadVideoById(t.id); S.yt.playVideo(); S.playing = true; verifyPlayback(); }
     else { S.yt.cueVideoById(t.id); S.playing = false; }
   }
   saveQueue(); updateNowPlaying(); updateQueue(); updateControls(); publishState();
@@ -582,7 +588,8 @@ function updateStatus() {
   const stale = Date.now() - S.lastStateAt > 40000;
   if (stale) { bar.innerHTML = '<b>Host is offline.</b> Controls resume when they come back'; return; }
   const n = (st.guests || []).length + 1;
-  bar.innerHTML = '<b>' + esc(st.hostName || 'Host') + "'s speaker.</b> " + n + (n === 1 ? ' device' : ' devices') + ' connected';
+  const hint = (st.blocked && !st.playing) ? ' Tap play on the host device to start the sound.' : '';
+  bar.innerHTML = '<b>' + esc(st.hostName || 'Host') + "'s speaker.</b> " + n + (n === 1 ? ' device' : ' devices') + ' connected.' + hint;
 }
 function updateQueue() {
   const panel = document.getElementById('panel');
@@ -783,6 +790,16 @@ function copy(txt) {
 }
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && S.role === 'host' && S.connected) publishState();
+});
+
+/* ---------------- read-only diagnostics ---------------- */
+window.auxState = () => ({
+  role: S.role, code: S.code, connected: S.connected, playing: S.playing,
+  blocked: S.playerBlocked, qi: S.qi, queue: S.queue.map(t => t.title),
+  track: (trackNow() || {}).title || null,
+  ytState: (S.yt && S.yt.getPlayerState) ? S.yt.getPlayerState() : null,
+  pos: Math.round(posNow()), dur: Math.round(durNow()),
+  guests: Array.from(S.guests.keys()).length
 });
 
 /* ---------------- go ---------------- */

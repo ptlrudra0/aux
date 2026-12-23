@@ -564,6 +564,7 @@ function updateProgress() {
   const d = durNow(), pos = posNow();
   p.value = d > 0 ? String(Math.min(1000, Math.round(pos / d * 1000))) : '0';
   const tp = document.getElementById('tPos'); if (tp) tp.textContent = fmt(pos);
+  const td = document.getElementById('tDur'); if (td && d > 0) td.textContent = fmt(d);
 }
 function updateControls() {
   const pp = document.getElementById('pp');

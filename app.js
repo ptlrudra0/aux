@@ -285,6 +285,8 @@ function hostPos() {
 function publishState() {
   if (S.role !== 'host' || !client || !S.connected) return;
   const t = current();
+  const liveDur = Math.round(ytDuration());
+  if (t && liveDur && !t.dur) { t.dur = liveDur; }
   const now = Date.now();
   const guests = [];
   for (const [id, g] of S.guests) {
@@ -299,7 +301,7 @@ function publishState() {
     at: now,
     qi: S.qi,
     queue: S.queue.map(t0 => ({ id: t0.id, title: t0.title, artist: t0.artist, dur: t0.dur })),
-    track: t ? { id: t.id, title: t.title, artist: t.artist, dur: t.dur } : null,
+    track: t ? { id: t.id, title: t.title, artist: t.artist, dur: t.dur || liveDur || 0 } : null,
     vol: S.vol,
     guests: guests,
     blocked: !!S.playerBlocked
@@ -403,8 +405,12 @@ function guestPos() {
   return (Number(st.pos) || 0) + (performance.now() - S.anchorAt) / 1000;
 }
 function posNow() { return S.role === 'host' ? hostPos() : guestPos(); }
+function ytDuration() {
+  try { if (S.yt && S.ytReady && S.yt.getDuration) { const d = S.yt.getDuration(); if (d > 0) return d; } } catch (e) {}
+  return 0;
+}
 function durNow() {
-  if (S.role === 'host') { const t = current(); return (t && t.dur) || 0; }
+  if (S.role === 'host') { const d = ytDuration(); if (d) return d; const t = current(); return (t && t.dur) || 0; }
   const st = S.state; return (st && st.track && st.track.dur) || 0;
 }
 function playingNow() { return S.role === 'host' ? S.playing : !!(S.state && S.state.playing); }
@@ -794,8 +800,8 @@ document.addEventListener('visibilitychange', () => {
 
 /* ---------------- read-only diagnostics ---------------- */
 window.auxState = () => ({
-  role: S.role, code: S.code, connected: S.connected, playing: S.playing,
-  blocked: S.playerBlocked, qi: S.qi, queue: S.queue.map(t => t.title),
+  role: S.role, code: S.code, connected: S.connected, playing: playingNow(),
+  blocked: S.playerBlocked, qi: S.qi, queue: queueNow().map(t => t.title),
   track: (trackNow() || {}).title || null,
   ytState: (S.yt && S.yt.getPlayerState) ? S.yt.getPlayerState() : null,
   pos: Math.round(posNow()), dur: Math.round(durNow()),

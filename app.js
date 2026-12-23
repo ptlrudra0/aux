@@ -89,8 +89,21 @@ const roomLink = () => location.origin + location.pathname + '#/r/' + S.code;
 let client = null;
 let onConnectHook = null;
 
+let mqttLoading = false;
+function ensureMqtt(cb) {
+  if (typeof mqtt !== 'undefined') return cb();
+  if (mqttLoading) { setTimeout(() => ensureMqtt(cb), 250); return; }
+  mqttLoading = true;
+  const s = document.createElement('script');
+  s.src = 'https://cdn.jsdelivr.net/npm/mqtt@4.3.7/dist/mqtt.min.js';
+  s.onload = () => { mqttLoading = false; cb(); };
+  s.onerror = () => { mqttLoading = false; toast('Could not load the realtime library. Check the connection'); };
+  document.head.appendChild(s);
+}
 function connectTransport() {
-  if (typeof mqtt === 'undefined') { toast('Realtime library failed to load'); return; }
+  ensureMqtt(openConnection);
+}
+function openConnection() {
   const url = BROKERS[S.brokerIdx % BROKERS.length];
   try { if (client) { client.end(true); } } catch (e) {}
   client = mqtt.connect(url, {

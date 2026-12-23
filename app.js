@@ -212,10 +212,49 @@ function hostPlay() {
   if (!S.yt || !S.ytReady) { ensurePlayer(); toast('Player is still loading'); return; }
   if (S.yt.getVideoData && S.yt.getVideoData().video_id !== t.id) S.yt.loadVideoById(t.id);
   S.pausedPos = null;
-  S.yt.playVideo();
   S.playing = true;
-  verifyPlayback();
+  attemptPlay(0);
   updateControls(); publishState();
+}
+/* iOS Safari will not start audio for a remote playVideo. Try, in order:
+   1. plain play on the live player, 2. cue then play, 3. play muted and unmute
+   once it is actually rolling. Whatever fails, the host gets a visible prompt. */
+function attemptPlay(step) {
+  if (!S.yt || !S.ytReady || !S.yt.getPlayerState) return;
+  const rolling = () => { const st = S.yt.getPlayerState(); return st === 1 || st === 3; };
+  const done = ok => {
+    if (ok) { S.playing = true; S.playerBlocked = false; }
+    else { S.playing = false; S.playerBlocked = true; }
+    updateControls(); publishState();
+  };
+  if (step === 0) {
+    S.yt.playVideo();
+  } else if (step === 1) {
+    const t = current();
+    if (!t) return;
+    S.yt.cueVideoById(t.id);
+    S.yt.playVideo();
+  } else if (step === 2) {
+    try { S.yt.mute(); } catch (e) {}
+    S.yt.playVideo();
+    setTimeout(() => {
+      if (rolling()) {
+        try { S.yt.unMute(); S.yt.setVolume(S.vol); } catch (e) {}
+        done(true);
+        if (S.yt.isMuted && S.yt.isMuted()) toast('Tap the video once if you hear nothing');
+      } else {
+        done(false);
+        toast('Tap the video on this device to start the sound');
+      }
+    }, 900);
+    return;
+  }
+  setTimeout(() => {
+    if (rolling()) { done(true); return; }
+    if (step < 2) { attemptPlay(step + 1); return; }
+    done(false);
+    toast('Tap the video on this device to start the sound');
+  }, 1300);
 }
 function verifyPlayback() {
   setTimeout(() => {
@@ -239,7 +278,7 @@ function hostSetIndex(i, autoplay) {
   S.qi = i;
   const t = S.queue[S.qi];
   if (S.yt && S.ytReady) {
-    if (autoplay !== false) { S.yt.loadVideoById(t.id); S.yt.playVideo(); S.playing = true; verifyPlayback(); }
+    if (autoplay !== false) { S.yt.loadVideoById(t.id); S.playing = true; attemptPlay(0); }
     else { S.yt.cueVideoById(t.id); S.playing = false; }
   }
   saveQueue(); updateNowPlaying(); updateQueue(); updateControls(); publishState();
@@ -506,8 +545,9 @@ function renderRoom() {
   <div class="np">
     <div class="stage" id="stage">
       ${host ? '<div id="ytplayer"></div>' : '<img class="art" id="art" alt="">'}
-      <div class="veil"></div>
+      ${host ? '' : '<div class="veil"></div>'}
     </div>
+    ${host ? '<div class="hint" id="tapLine" style="display:none;margin:-6px 0 12px">Tap the video above once. That tap is what lets the sound through on iPhone and iPad.</div>' : ''}
     <div class="t" id="npTitle">Nothing playing</div>
     <div class="a" id="npArtist">${host ? 'Search below or paste a YouTube link' : 'Waiting for the host'}</div>
     <input class="seek" id="seek" type="range" min="0" max="1000" value="0" step="1">
@@ -576,6 +616,8 @@ function updateProgress() {
   const td = document.getElementById('tDur'); if (td && d > 0) td.textContent = fmt(d);
 }
 function updateControls() {
+  const tl = document.getElementById('tapLine');
+  if (tl) tl.style.display = (S.role === 'host' && queueNow().length > 0 && !playingNow()) ? '' : 'none';
   const sb = document.getElementById('startBig');
   if (sb) sb.style.display = (S.role === 'host' && queueNow().length > 0 && !playingNow()) ? '' : 'none';
   const pp = document.getElementById('pp');

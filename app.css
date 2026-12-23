@@ -101,3 +101,6 @@ h1,h2,h3,p{margin:0}
   animation:sp .7s linear infinite;display:inline-block}
 @keyframes sp{to{transform:rotate(360deg)}}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.banner.alert{border-color:rgba(255,179,92,.55);background:rgba(255,179,92,.09);color:var(--txt)}
+.mini{margin-left:auto;padding:7px 12px;border-radius:9px;background:var(--acc);color:#080b12;font-weight:700;font-size:13px;flex:none}
+.startbig{margin-bottom:14px;padding:17px 18px;font-size:16.5px}

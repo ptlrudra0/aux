@@ -184,7 +184,7 @@ function ensurePlayer() {
     if (S.yt) return;
     S.yt = new YT.Player('ytplayer', {
       width: '100%', height: '100%',
-      playerVars: { playsinline: 1, controls: 0, rel: 0, modestbranding: 1, origin: location.origin, fs: 0 },
+      playerVars: { playsinline: 1, controls: 1, rel: 0, modestbranding: 1, origin: location.origin, fs: 0 },
       events: {
         onReady: () => {
           S.ytReady = true;
@@ -494,6 +494,7 @@ function renderRoom() {
     <button class="pill" data-act="share">${ICON.copy}<span>${host ? 'Invite' : 'Link'}</span></button>
   </div>
   <div class="banner" id="statusBar">Connecting…</div>
+  <div class="banner" id="tapHint" style="display:none">Sound is paused by the browser. Tap the video once on the host device, then guests can control it.</div>
   <div class="np">
     <div class="stage" id="stage">
       ${host ? '<div id="ytplayer"></div>' : '<img class="art" id="art" alt="">'}
@@ -567,6 +568,8 @@ function updateProgress() {
   const td = document.getElementById('tDur'); if (td && d > 0) td.textContent = fmt(d);
 }
 function updateControls() {
+  const hint = document.getElementById('tapHint');
+  if (hint) hint.style.display = (S.role === 'host' && S.playerBlocked) ? '' : 'none';
   const pp = document.getElementById('pp');
   if (pp) pp.innerHTML = playingNow() ? ICON.pause : ICON.play;
   const q = queueNow();
